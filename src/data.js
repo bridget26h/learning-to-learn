@@ -227,40 +227,11 @@ async function uploadRow(row) {
     throw new Error('Supabase error ' + result.status + ': ' + errorText);
 }
 
-// send a completed set of answers in one request
-async function uploadBatch(rows) {
-    const result = await fetch(API_URL, {
-        method: 'POST',
-        headers: {
-            'apikey': SUPABASE_KEY,
-            'Content-Type': 'application/json',
-            'Prefer': 'return=minimal'
-        },
-        body: JSON.stringify(rows)
-    });
-
-    if (result.ok) {
-        return;
-    }
-
-    const errorText = await result.text();
-
-    // If some answers already exist, use the original
-    // one-at-a-time method to handle duplicates safely.
-    if (result.status === 409) {
-        for (const row of rows) {
-            await uploadRow(row);
-        }
-        return;
-    }
-
-    throw new Error('Supabase error ' + result.status + ': ' + errorText);
-}
 let isSending = false;
 let retryTimer = null;
 
 
-// send queued answers together instead of one at a time
+// send queued answers one at a time
 export async function sendWaitingRows() {
     if (isSending) {
         return;
@@ -272,13 +243,12 @@ export async function sendWaitingRows() {
     try {
         while (rowsWaitingToSend() > 0) {
             // Send up to 108 answers in one request.
-            const batch = loadOutbox().slice(0, 108);
+            const row = loadOutbox()[0];
 
-            await uploadBatch(batch);
+            await uploadRow(row);
 
-            // Only remove answers after Supabase accepts them.
             const outbox = loadOutbox();
-            outbox.splice(0, batch.length);
+            outbox.shift();
             saveOutbox(outbox);
         }
 
@@ -322,21 +292,36 @@ export function sendCompletedSession(rows) {
 }
 
 
-// check whether all answers have been uploaded
+// Wait for all answers to save, allowing time while uploads progress.
 export async function waitUntilSent() {
-    await sendWaitingRows();
+    let previousCount = rowsWaitingToSend();
+    let lastProgress = Date.now();
 
-    for (let i = 0; i < 40; i++) {
-        if (rowsWaitingToSend() === 0) {
+    while (rowsWaitingToSend() > 0) {
+        await sendWaitingRows();
+
+        const remaining = rowsWaitingToSend();
+
+        if (remaining === 0) {
             return true;
+        }
+
+        // Reset the timeout whenever more answers are saved.
+        if (remaining < previousCount) {
+            lastProgress = Date.now();
+        }
+
+        previousCount = remaining;
+
+        // Only show an error if saving stalls for 30 seconds.
+        if (Date.now() - lastProgress > 30000) {
+            return false;
         }
 
         await new Promise(function (resolve) {
             setTimeout(resolve, 500);
         });
-
-        await sendWaitingRows();
     }
 
-    return rowsWaitingToSend() === 0;
+    return true;
 }
