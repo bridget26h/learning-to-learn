@@ -371,3 +371,67 @@ td button {
 .result-line strong {
     color: var(--accent);
 }
+
+/* mobile css */
+@media (max-width: 600px) {
+    main {
+        padding: 16px 12px 32px;
+    }
+
+    .card.narrow {
+        margin: 12px auto;
+    }
+
+    .card {
+        padding: 20px 16px;
+    }
+
+    .demo {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .examples {
+        padding: 12px;
+        min-height: auto;
+    }
+
+    .ex-row {
+        gap: 6px;
+    }
+
+    .prompt {
+        font-size: 1.1rem;
+        margin: 18px 0 14px;
+    }
+
+    .options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .option {
+        padding: 12px 0;
+        min-width: 0;
+        min-height: 100px;
+    }
+
+    .yes-no .option {
+        width: auto;
+        flex: 1;
+        min-height: 52px;
+    }
+
+    .row button {
+        min-height: 44px;
+    }
+
+    .feedback {
+        margin-top: 28px;
+
+        /* fix overlapping feedback labels on mobile */
+        .option.correct::after {
+            display: none;
+    }
+    }
+}
