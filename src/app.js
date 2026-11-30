@@ -56,7 +56,7 @@ function showScreen(html) {
 
     // can leave without losing progress
     if (state && state.rows.length < state.trials.length) {
-        const container = app.querySelector('.card, .trial');
+        const container = app.querySelector('.trial');
         if (container) {
             const button = document.createElement('button');
             button.className = 'secondary';
