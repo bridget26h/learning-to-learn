@@ -68,12 +68,7 @@ function showWelcome() {
     let resumeHtml = '';
 
     if (canResume) {
-        resumeHtml = `
-            <p class="note">
-                You have an unfinished session
-                (${saved.rows.length} of ${saved.trials.length} answers saved).
-            </p>
-        `;
+        resumeHtml = '<p class="note">You have an unfinished session.</p>';
     }
 
     showScreen(`
@@ -171,7 +166,7 @@ function showHowToPlay() {
                 Try to be accurate, but don't overthink it.
             </p>
 
-            <p>There are four parts and ${state.trials.length} questions in total.</p>
+            <p>There are four parts and ${state.trials.length} questions.</p>
         `,
         'Begin',
         function () {
@@ -241,17 +236,11 @@ function runTrial(i, justResumed) {
 }
 
 
-// progress bar and question number
+// show progress and the current part
 function trialHeader(trial) {
     const percent = Math.round(
         100 * trial.trialNumber / state.trials.length
     );
-
-    let roundText = '';
-
-    if (trial.kind === 'choice') {
-        roundText = 'Round ' + (trial.trialInRule + 1);
-    }
 
     return `
         <header>
@@ -261,8 +250,6 @@ function trialHeader(trial) {
 
             <div class="meta">
                 <span>${PHASE_INFO[trial.phase].title}</span>
-                <span>${roundText}</span>
-                <span>Question ${trial.trialNumber + 1} of ${state.trials.length}</span>
             </div>
         </header>
     `;
@@ -573,18 +560,14 @@ async function showFinished() {
     showScreen(`
         <div class="card narrow">
             <h1>You've finished!</h1>
-
-            <p>Thank you for taking part in the study.</p>
-
             <h2>${overall === null ? 'No scored answers' : overall + '% correct'}</h2>
             <p class="note">Your overall accuracy</p>
 
             <h3>Your results</h3>
-
-            ${scoreLine('Part 2', part2)}
-            ${scoreLine('Part 3', part3)}
-            ${scoreLine('Part 4: Learning', learning)}
-            ${scoreLine('Part 4: Generalising', generalisation)}
+            ${scoreLine('Part 2:', part2)}
+            ${scoreLine('Part 3:', part3)}
+            ${scoreLine('Part 4 (Learning):', learning)}
+            ${scoreLine('Part 4 (Generalising):', generalisation)}
 
             <p class="note" style="margin-top: 20px;">
                 Part 1 was not scored because there were no right or wrong answers.
