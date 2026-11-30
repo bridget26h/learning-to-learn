@@ -13,6 +13,20 @@ const app = document.getElementById('app');
 let state = null;
 let tabWasHidden = false;
 let currentKeyHandler = null;
+let recordedTimeout = null;
+
+const FINISHED_KEY = 'prior_finished_session';
+
+// remember the screen so refreshing returns to the same place
+function rememberView(view) {
+    if (!state) {
+        return;
+    }
+
+    state.currentView = view;
+    saveProgress(state);
+}
+
 
 // check if the participant switches tabs during a question
 document.addEventListener('visibilitychange', function () {
@@ -34,12 +48,38 @@ function onKey(handler) {
     }
 }
 
+
 function showScreen(html) {
     onKey(null);
     app.innerHTML = html;
     window.scrollTo(0, 0);
-}
 
+    // can leave without losing progress
+    if (state && state.rows.length < state.trials.length) {
+        const container = app.querySelector('.card, .trial');
+        if (container) {
+            const button = document.createElement('button');
+            button.className = 'secondary';
+            button.textContent = 'Save & exit';
+            button.style.marginTop = '20px';
+
+            button.onclick = function () {
+                if (recordedTimeout !== null) {
+                    clearTimeout(recordedTimeout);
+                    recordedTimeout = null;
+                }
+
+                saveProgress(state);
+                sendWaitingRows();
+
+                state = null;
+                showWelcome();
+            };
+
+            container.appendChild(button);
+        }
+    }
+}
 
 // show a page with a title, message and continue button
 function showMessage(title, bodyHtml, buttonText, whenClicked) {
@@ -68,7 +108,12 @@ function showWelcome() {
     let resumeHtml = '';
 
     if (canResume) {
-        resumeHtml = '<p class="note">You have an unfinished session.</p>';
+        resumeHtml = `
+            <p class="note">
+                You have an unfinished session
+                (${saved.rows.length} of ${saved.trials.length} answers saved).
+            </p>
+        `;
     }
 
     showScreen(`
@@ -107,6 +152,20 @@ function showWelcome() {
     };
 
     startButton.onclick = function () {
+        if (canResume) {
+            const confirmed = window.confirm(
+                'Are you sure you want to start over? ' +
+                'Your current progress will be abandoned.'
+            );
+
+            if (!confirmed) {
+                return;
+            }
+        }
+
+        // new session won't reopen an old results page
+        localStorage.removeItem(FINISHED_KEY);
+
         const group = chooseGroup();
         const experiment = buildExperiment(group);
 
@@ -132,7 +191,7 @@ function showWelcome() {
             state.timesResumed++;
 
             saveProgress(state);
-            runTrial(state.nextTrial, true);
+            restoreSession(saved);
         };
     }
 }
@@ -140,6 +199,7 @@ function showWelcome() {
 
 // explain the objects and how to answer
 function showHowToPlay() {
+    rememberView({ type: 'howto' });
     const examples = [
         { color: 'red', shape: 'circle', pattern: 'solid' },
         { color: 'blue', shape: 'square', pattern: 'striped' },
@@ -196,6 +256,7 @@ function runTrial(i, justResumed) {
 
     // only show instructions when a new part starts
     if (previous === null || previous.phase !== trial.phase) {
+        rememberView({ type: 'intro', trialNumber: i });
         const info = PHASE_INFO[trial.phase];
         showMessage(info.title, `<p>${info.text}</p>`, 'Continue', showTheTrial);
         return;
@@ -203,6 +264,7 @@ function runTrial(i, justResumed) {
 
     // let the participant know when a new rule starts
     if (!justResumed && trial.kind === 'choice' && previous.ruleNumber !== trial.ruleNumber) {
+        rememberView({ type: 'intro', trialNumber: i });
         showMessage(
             'New rule',
             '<p>A new hidden rule starts now. The previous rule no longer applies.</p>',
@@ -214,6 +276,7 @@ function runTrial(i, justResumed) {
 
     // introduce the generalisation questions
     if (!justResumed && trial.kind === 'yesno' && previous.kind !== 'yesno') {
+        rememberView({ type: 'intro', trialNumber: i });
         showMessage(
             'A few more questions',
             `
@@ -279,6 +342,11 @@ function startTimer(callback) {
 
 // four-choice questions, including calibration
 function showChoiceTrial(trial) {
+    rememberView({
+        type: 'choice',
+        trialNumber: trial.trialNumber
+    });
+
     let label = 'Objects that followed this rule in earlier rounds:';
     let question = 'Which object follows the rule?';
 
@@ -337,6 +405,12 @@ function showChoiceTrial(trial) {
 
         optionButtons[j].classList.add('chosen');
 
+        state.currentView = {
+            type: trial.feedback ? 'feedback' : 'recorded',
+            trialNumber: trial.trialNumber,
+            chosenIndex: j
+        };
+
         recordAnswer(trial, j, reactionTime);
 
         if (trial.feedback) {
@@ -364,6 +438,11 @@ function showChoiceTrial(trial) {
 
 // show the correct answer after a choice
 function showFeedback(trial, chosenIndex) {
+    rememberView({
+        type: 'feedback',
+        trialNumber: trial.trialNumber,
+        chosenIndex: chosenIndex
+    });
     const optionButtons = document.querySelectorAll('.option');
 
     optionButtons[trial.correctIndex].classList.add('correct');
@@ -412,10 +491,15 @@ function showFeedback(trial, chosenIndex) {
 
 // move on without showing whether the answer was correct
 function showRecordedThenContinue(trial) {
+    rememberView({
+        type: 'recorded',
+        trialNumber: trial.trialNumber
+    });
     document.getElementById('feedback').innerHTML =
         '<p class="neutral">Answer recorded.</p>';
 
-    setTimeout(function () {
+    recordedTimeout = setTimeout(function () {
+        recordedTimeout = null;
         runTrial(trial.trialNumber + 1, false);
     }, 500);
 }
@@ -423,6 +507,10 @@ function showRecordedThenContinue(trial) {
 
 // yes/no questions for unseen objects
 function showYesNoTrial(trial) {
+    rememberView({
+        type: 'yesno',
+        trialNumber: trial.trialNumber
+    });
     showScreen(`
         <div class="trial">
             ${trialHeader(trial)}
@@ -472,7 +560,10 @@ function showYesNoTrial(trial) {
                 button.classList.add('chosen');
             }
         }
-
+        state.currentView = {
+            type: 'recorded',
+            trialNumber: trial.trialNumber
+        };
         recordAnswer(trial, yesOrNo, reactionTime);
         showRecordedThenContinue(trial);
     }
@@ -506,8 +597,69 @@ function recordAnswer(trial, response, reactionTime) {
 }
 
 
+// restore the screen shown before the page was refreshed
+function restoreSession(saved) {
+    state = saved;
+    const view = state.currentView;
+
+    if (!view) {
+        runTrial(state.nextTrial, true);
+        return;
+    }
+    if (view.type === 'howto') {
+        showHowToPlay();
+        return;
+    }
+    if (view.type === 'intro') {
+        runTrial(view.trialNumber, false);
+        return;
+    }
+
+    const trial = state.trials[view.trialNumber];
+
+    if (!trial) {
+        runTrial(state.nextTrial, true);
+        return;
+    }
+
+    if (view.type === 'feedback') {
+        showChoiceTrial(trial);
+
+        document.querySelectorAll('.option').forEach(function (button) {
+            button.disabled = true;
+        });
+
+        document.querySelectorAll('.option')[view.chosenIndex]
+            .classList.add('chosen');
+
+        showFeedback(trial, view.chosenIndex);
+        return;
+    }
+
+    if (view.type === 'recorded') {
+        if (trial.kind === 'yesno') {
+            showYesNoTrial(trial);
+        } else {
+            showChoiceTrial(trial);
+        }
+
+        document.querySelectorAll('.option').forEach(function (button) {
+            button.disabled = true;
+        });
+
+        showRecordedThenContinue(trial);
+        return;
+    }
+
+    if (view.type === 'yesno') {
+        showYesNoTrial(trial);
+    } else {
+        showChoiceTrial(trial);
+    }
+}
+
 // completion screen
-async function showFinished() {
+async function showFinished(fromRefresh = false) {
     const finishedState = state;
 
     // calculate accuracy for the different parts
@@ -553,7 +705,10 @@ async function showFinished() {
         `;
     }
 
-    archiveFinished(state);
+    if (!fromRefresh) {
+        localStorage.setItem(FINISHED_KEY, JSON.stringify(state));
+        archiveFinished(state);
+    }
 
     showScreen(`
         <div class="card narrow">
@@ -578,11 +733,21 @@ async function showFinished() {
                     Download a backup
                 </button>
             </div>
+            <div class="row">
+                <button class="secondary" id="restart">
+                    Start a new session
+                </button>
+            </div>
         </div>
     `);
 
     const status = document.getElementById('status');
     const downloadArea = document.getElementById('download-area');
+    document.getElementById('restart').onclick = function () {
+        localStorage.removeItem(FINISHED_KEY);
+        state = null;
+        showWelcome();
+    };
 
     document.getElementById('download').onclick = function () {
         downloadCSV(
@@ -640,16 +805,13 @@ sendWaitingRows();
 if (new URLSearchParams(window.location.search).has('admin')) {
     showAdmin();
 } else {
+    const finished = localStorage.getItem(FINISHED_KEY);
     const saved = loadProgress();
 
-    if (saved && saved.rows.length < saved.trials.length) {
-        // continue same session after refreshing
-        state = saved;
-        state.timesResumed++;
-        saveProgress(state);
-        runTrial(state.nextTrial, true);
-    }
-    else {
+    if (finished) {
+        state = JSON.parse(finished);
+        showFinished(true);
+    } else {
         showWelcome();
     }
 }
