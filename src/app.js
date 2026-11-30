@@ -289,14 +289,8 @@ function examplesBox(label, examples) {
 // start timing once the question is displayed
 function startTimer(callback) {
     tabWasHidden = document.hidden;
-
-    requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
-            callback(performance.now());
-        });
-    });
+    callback(performance.now());
 }
-
 
 // four-choice questions, including calibration
 function showChoiceTrial(trial) {
@@ -417,15 +411,17 @@ function showFeedback(trial, chosenIndex) {
 
     nextButton.onclick = goNext;
 
-    // small delay so a held key does not skip the feedback
-    setTimeout(function () {
-        onKey(function (event) {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                goNext();
-            }
-        });
-    }, 300);
+    // Enter moves to the next question
+    onKey(function (event) {
+        if (event.repeat) {
+            return;
+        }
+
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            goNext();
+        }
+    });
 }
 
 
@@ -526,18 +522,72 @@ function recordAnswer(trial, response, reactionTime) {
 
 
 // completion screen
-
 async function showFinished() {
     const finishedState = state;
 
-    // keep a local backup of the completed session
+    // calculate accuracy for the different parts
+    function getScore(rows) {
+        const scored = rows.filter(function (row) {
+            return row.correct === 0 || row.correct === 1;
+        });
+
+        if (scored.length === 0) {
+            return null;
+        }
+
+        const correct = scored.filter(function (row) {
+            return row.correct === 1;
+        }).length;
+
+        return Math.round(100 * correct / scored.length);
+    }
+
+    const rows = state.rows;
+    const overall = getScore(rows);
+
+    const part2 = getScore(rows.filter(row => row.phase === 'single'));
+    const part3 = getScore(rows.filter(row => row.phase === 'operator'));
+    const learning = getScore(rows.filter(row =>
+        row.phase === 'transfer' && row.trial_kind === 'choice'
+    ));
+    const generalisation = getScore(rows.filter(row =>
+        row.phase === 'transfer' && row.trial_kind === 'yesno'
+    ));
+
+    // make a small results summary
+    function scoreLine(label, score) {
+        if (score === null) {
+            return '';
+        }
+
+        return `
+            <div class="result-line">
+                <span>${label}</span>
+                <strong>${score}%</strong>
+            </div>
+        `;
+    }
+
     archiveFinished(state);
 
     showScreen(`
         <div class="card narrow">
-            <h1>Thank you for taking part!</h1>
+            <h1>You've finished ThinkAgain!</h1>
+            <p>Thank you for taking part in the study.</p>
 
-            <p>You have completed the study. Your responses are being saved.</p>
+            <h2>${overall === null ? 'No scored answers' : overall + '% correct'}</h2>
+            <p class="note">Your overall accuracy</p>
+
+            <h3>Your results</h3>
+
+            ${scoreLine('Part 2', part2)}
+            ${scoreLine('Part 3', part3)}
+            ${scoreLine('Part 4 — Learning', learning)}
+            ${scoreLine('Part 4 — Generalisation', generalisation)}
+
+            <p class="note" style="margin-top: 20px;">
+                Part 1 was not scored because there were no right or wrong answers.
+            </p>
 
             <p id="status" class="note">Saving your answers...</p>
 
@@ -559,15 +609,13 @@ async function showFinished() {
         );
     };
 
-    // check whether all responses reached the database
     const saved = await waitUntilSent();
 
     if (saved) {
-        status.textContent =
-            'Your answers have been successfully saved. You can now close this page. Thanks for playing!';
+        status.textContent = 'Your answers have been saved successfully.';
     } else {
         status.textContent =
-            'Some answers could not be saved yet. Please keep this page open and try again.';
+            'Some answers could not be saved. Please download a backup of your responses.';
 
         downloadArea.hidden = false;
     }

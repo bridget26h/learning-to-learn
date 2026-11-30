@@ -359,3 +359,15 @@ td button {
         display: none;
     }
 }
+
+/* results shown at the end */
+.result-line {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.result-line strong {
+    color: var(--accent);
+}
