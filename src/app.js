@@ -306,7 +306,7 @@ function runTrial(i, justResumed) {
     if (!justResumed && trial.kind === 'choice' && previous.ruleNumber !== trial.ruleNumber) {
         rememberView({ type: 'intro', trialNumber: i });
         showMessage(
-            'New rule',
+            'New Rule',
             '<p>A new hidden rule starts now. The previous rule no longer applies.</p>',
             'Continue',
             showTheTrial
@@ -318,7 +318,7 @@ function runTrial(i, justResumed) {
     if (!justResumed && trial.kind === 'yesno' && previous.kind !== 'yesno') {
         rememberView({ type: 'intro', trialNumber: i });
         showMessage(
-            'A few more questions',
+            'Let\'s Test It!',
             `
                 <p>
                     Now you'll see some new objects.
