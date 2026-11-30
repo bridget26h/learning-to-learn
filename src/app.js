@@ -1,4 +1,4 @@
-import { STUDY_TITLE, CONSENT_TEXT, CONSENT_CHECKBOX, GOOGLE_SHEET_URL } from './config.js';
+import { STUDY_TITLE, CONSENT_TEXT, CONSENT_CHECKBOX } from './config.js';
 import { buildExperiment, chooseGroup, PHASE_INFO } from './experiment.js';
 import { drawObject } from './render.js';
 
@@ -325,7 +325,7 @@ function showChoiceTrial(trial) {
     showScreen(`
         <div class="trial">
             ${trialHeader(trial)}
-            ${examplesBox(label, trial.examples)}
+            ${examplesBox(label, trial.kind === 'calibration' ? trial.examples : (trial.examples || []))}
 
             <p class="prompt">${question}</p>
 
@@ -526,47 +526,31 @@ function recordAnswer(trial, response, reactionTime) {
 
 
 // completion screen
+
 async function showFinished() {
-    let numberCorrect = 0;
-    let numberScored = 0;
-
-    for (const row of state.rows) {
-        if (row.correct !== '') {
-            numberScored++;
-            numberCorrect += row.correct;
-        }
-    }
-
     const finishedState = state;
 
+    // keep a local backup of the completed session
     archiveFinished(state);
-
-    const usingSheet = GOOGLE_SHEET_URL !== '';
 
     showScreen(`
         <div class="card narrow">
-            <h1>All done. Thank you!</h1>
+            <h1>Thank you for taking part!</h1>
 
-            <p>You got ${numberCorrect} out of ${numberScored} right.</p>
+            <p>You have completed the study. Your responses are being saved.</p>
 
-            <p id="status">
-                ${usingSheet
-                    ? 'Checking whether your answers have been sent…'
-                    : 'Please download your data and send it to the researcher:'}
-            </p>
+            <p id="status" class="note">Saving your answers...</p>
 
-            <div class="row" id="download-area" ${usingSheet ? 'hidden' : ''}>
-                <button class="primary" id="download">
-                    Download data (CSV)
+            <div class="row" id="download-area" hidden>
+                <button class="secondary" id="download">
+                    Download a backup
                 </button>
             </div>
-
-            <p class="note">
-                Your participant ID:
-                <code>${finishedState.participantId}</code>
-            </p>
         </div>
     `);
+
+    const status = document.getElementById('status');
+    const downloadArea = document.getElementById('download-area');
 
     document.getElementById('download').onclick = function () {
         downloadCSV(
@@ -575,18 +559,17 @@ async function showFinished() {
         );
     };
 
-    if (usingSheet) {
-        const allSent = await waitUntilSent();
+    // check whether all responses reached the database
+    const saved = await waitUntilSent();
 
-        document.getElementById('download-area').hidden = false;
+    if (saved) {
+        status.textContent =
+            'Your answers have been successfully saved. You can now close this page. Thanks for playing!';
+    } else {
+        status.textContent =
+            'Some answers could not be saved yet. Please keep this page open and try again.';
 
-        if (allSent) {
-            document.getElementById('status').textContent =
-                'Upload requests have finished, but receipt has not been confirmed. Please download a backup of your answers.';
-        } else {
-            document.getElementById('status').textContent =
-                'Some answers could not be sent. Please download your data and send it to the researcher.';
-        }
+        downloadArea.hidden = false;
     }
 }
 
@@ -610,7 +593,7 @@ function showAdmin() {
             </p>
 
             <p class="note">
-                Google Sheet: ${GOOGLE_SHEET_URL ? 'configured' : 'not set up'}.
+                Database: Supabase.
                 Rows waiting to send: ${rowsWaitingToSend()}.
             </p>
         `,
