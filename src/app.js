@@ -813,6 +813,8 @@ if (new URLSearchParams(window.location.search).has('admin')) {
     if (finished) {
         state = JSON.parse(finished);
         showFinished(true);
+    } else if (saved && saved.rows.length < saved.trials.length) {
+        restoreSession(saved);
     } else {
         showWelcome();
     }
