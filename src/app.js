@@ -572,7 +572,8 @@ async function showFinished() {
 
     showScreen(`
         <div class="card narrow">
-            <h1>You've finished ThinkAgain!</h1>
+            <h1>You've finished!</h1>
+
             <p>Thank you for taking part in the study.</p>
 
             <h2>${overall === null ? 'No scored answers' : overall + '% correct'}</h2>
@@ -582,8 +583,8 @@ async function showFinished() {
 
             ${scoreLine('Part 2', part2)}
             ${scoreLine('Part 3', part3)}
-            ${scoreLine('Part 4 — Learning', learning)}
-            ${scoreLine('Part 4 — Generalisation', generalisation)}
+            ${scoreLine('Part 4: Learning', learning)}
+            ${scoreLine('Part 4: Generalising', generalisation)}
 
             <p class="note" style="margin-top: 20px;">
                 Part 1 was not scored because there were no right or wrong answers.
