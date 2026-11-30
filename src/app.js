@@ -69,9 +69,6 @@ function showScreen(html) {
         if (container) {
             const button = document.createElement('button');
             button.className = 'secondary';
-            button.style.padding = '9px 11px';
-            button.style.fontSize = '13px';
-            button.style.width = 'auto';
             button.textContent = 'Save & exit';
 
             button.onclick = function () {
@@ -87,8 +84,11 @@ function showScreen(html) {
             };
 
             const header = container.querySelector('header');
-
             if (header) {
+                // question screen: smaller button at top right
+                button.style.padding = '9px 11px';
+                button.style.fontSize = '13px';
+                button.style.width = 'auto';
                 button.style.display = 'block';
                 button.style.marginLeft = 'auto';
                 button.style.marginBottom = '6px';
@@ -96,11 +96,22 @@ function showScreen(html) {
                 header.prepend(button);
             }
             else {
-                container.style.position = 'relative';
-                button.style.position = 'absolute';
-                button.style.top = '16px';
-                button.style.right = '16px';
-                container.appendChild(button);
+                // new stage screen
+                const continueButton = container.querySelector('#continue');
+
+                if (continueButton) {
+                    const buttonRow = document.createElement('div');
+                    buttonRow.style.display = 'flex';
+                    buttonRow.style.justifyContent = 'space-between';
+                    buttonRow.style.alignItems = 'center';
+                    buttonRow.style.gap = '16px';
+                    buttonRow.style.marginTop = '24px';
+                    buttonRow.style.marginBottom = '12px';
+
+                    continueButton.parentNode.insertBefore(buttonRow, continueButton);
+                    buttonRow.appendChild(continueButton);
+                    buttonRow.appendChild(button);
+                }
             }
         }
     }
