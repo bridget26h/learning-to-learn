@@ -89,8 +89,12 @@ function addRuleTrials(trials, rule, phase, ruleNumber, familiarity, includeYesN
         // show previously correct objects as examples
         trial.examples = correctSoFar.slice();
 
-        correctSoFar.push(correctObject);
-        usedNames.push(objectName(correctObject));
+        // only add an example if not shown it before
+        const name = objectName(correctObject);
+        if (!usedNames.includes(name)) {
+            correctSoFar.push(correctObject);
+            usedNames.push(name);
+        }
 
         trials.push(addRuleInfo(trial, rule, phase, ruleNumber, familiarity, t));
     }
