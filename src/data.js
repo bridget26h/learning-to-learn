@@ -227,12 +227,40 @@ async function uploadRow(row) {
     throw new Error('Supabase error ' + result.status + ': ' + errorText);
 }
 
+// send a completed set of answers in one request
+async function uploadBatch(rows) {
+    const result = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+            'apikey': SUPABASE_KEY,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify(rows)
+    });
 
+    if (result.ok) {
+        return;
+    }
+
+    const errorText = await result.text();
+
+    // If some answers already exist, use the original
+    // one-at-a-time method to handle duplicates safely.
+    if (result.status === 409) {
+        for (const row of rows) {
+            await uploadRow(row);
+        }
+        return;
+    }
+
+    throw new Error('Supabase error ' + result.status + ': ' + errorText);
+}
 let isSending = false;
 let retryTimer = null;
 
 
-// send any answers that are still waiting
+// send queued answers together instead of one at a time
 export async function sendWaitingRows() {
     if (isSending) {
         return;
@@ -243,25 +271,26 @@ export async function sendWaitingRows() {
 
     try {
         while (rowsWaitingToSend() > 0) {
-            const row = loadOutbox()[0];
+            // Send up to 108 answers in one request.
+            const batch = loadOutbox().slice(0, 108);
 
-            await uploadRow(row);
+            await uploadBatch(batch);
 
-            // only remove the row after Supabase accepts it
+            // Only remove answers after Supabase accepts them.
             const outbox = loadOutbox();
-            outbox.shift();
+            outbox.splice(0, batch.length);
             saveOutbox(outbox);
         }
 
     } catch (error) {
         failed = true;
-        console.error('Could not save answer:', error);
+        console.error('Could not save answers:', error);
 
     } finally {
         isSending = false;
     }
 
-    // try again later if the connection failed
+    // Retry later if the connection failed.
     if (failed && retryTimer === null) {
         retryTimer = setTimeout(function () {
             retryTimer = null;

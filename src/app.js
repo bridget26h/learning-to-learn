@@ -745,69 +745,167 @@ async function showFinished(fromRefresh = false) {
         `;
     }
 
-    if (!fromRefresh) {
-        localStorage.setItem(FINISHED_KEY, JSON.stringify(state));
-        archiveFinished(state);
-        sendCompletedSession(state.rows);
+        if (!fromRefresh) {
+            // Only completed experiments can be uploaded.
+            if (state.rows.length !== state.trials.length) {
+                throw new Error('Cannot upload an incomplete session.');
+            }
+
+            localStorage.setItem(FINISHED_KEY, JSON.stringify(state));
+            archiveFinished(state);
+            sendCompletedSession(state.rows);
+        }
+
+        // Show a small activity while answers are uploading.
+        showScreen(`
+            <div class="card narrow" style="text-align: center;">
+                <h1>One last thing!</h1>
+
+                <p>
+                    Your answers are being saved.<br>
+                    Tap the shapes while we prepare your results!
+                </p>
+
+                <div id="shape-game"
+                    style="display: grid; grid-template-columns: 1fr 1fr;
+                            gap: 12px; max-width: 260px; margin: 24px auto;">
+                    <button class="secondary shape-tap" style="height: 110px;">
+                        ${drawObject({ color: 'red', shape: 'circle', pattern: 'solid' }, 85)}
+                    </button>
+                    <button class="secondary shape-tap" style="height: 110px;">
+                        ${drawObject({ color: 'blue', shape: 'square', pattern: 'striped' }, 85)}
+                    </button>
+                    <button class="secondary shape-tap" style="height: 110px;">
+                        ${drawObject({ color: 'green', shape: 'triangle', pattern: 'dotted' }, 85)}
+                    </button>
+                    <button class="secondary shape-tap" style="height: 110px;">
+                        ${drawObject({ color: 'yellow', shape: 'diamond', pattern: 'outline' }, 85)}
+                    </button>
+                </div>
+
+                <div style="display: flex; justify-content: center; gap: 28px; margin: 12px 0;">
+                <div>
+                    <p class="note" style="font-size: 14px; margin-bottom: 4px;">
+                        This round
+                    </p>
+                    <div id="tap-count" style="font-size: 26px; font-weight: 600;">0</div>
+                </div>
+                <div>
+                    <p class="note" style="font-size: 14px; margin-bottom: 4px;">
+                        Personal best
+                    </p>
+                    <div id="tap-best" style="font-size: 26px; font-weight: 600;">0</div>
+                </div>
+            </div>
+
+                <p class="note">
+                    Saving your answers... Please keep this page open.
+                </p>
+            </div>
+        `);
+
+        let taps = 0;
+        let best = Number(localStorage.getItem('prior_tap_best')) || 0;
+        document.getElementById('tap-best').textContent = best;
+
+        const shapes = [
+            { color: 'red', shape: 'circle', pattern: 'solid' },
+            { color: 'blue', shape: 'square', pattern: 'striped' },
+            { color: 'green', shape: 'triangle', pattern: 'dotted' },
+            { color: 'yellow', shape: 'diamond', pattern: 'outline' }
+        ];
+
+        document.querySelectorAll('.shape-tap').forEach(function (button) {
+            button.onclick = function () {
+                taps++;
+                if (taps > best) {
+                    best = taps;
+                    localStorage.setItem('prior_tap_best', String(best));
+                    document.getElementById('tap-best').textContent = best;
+                }
+                document.getElementById('tap-count').textContent = taps;
+
+                const shuffled = [...shapes].sort(() => Math.random() - 0.5);
+
+                document.querySelectorAll('.shape-tap').forEach(function (b, i) {
+                    b.innerHTML = drawObject(shuffled[i], 85);
+                });
+            };
+        });
+
+        const saved = await waitUntilSent();
+
+        if (!saved) {
+            // Keep the results hidden if uploading fails.
+            showScreen(`
+                <div class="card narrow">
+                    <h1>Still saving your answers</h1>
+                    <p class="note">
+                        Some answers have not reached the database yet.
+                        Please keep this page open and try again.
+                    </p>
+
+                    <button class="primary" id="retry">
+                        Try again
+                    </button>
+
+                    <button class="secondary" id="download">
+                        Download a backup
+                    </button>
+                </div>
+            `);
+
+            document.getElementById('retry').onclick = function () {
+                sendWaitingRows();
+                showFinished(true);
+            };
+
+            document.getElementById('download').onclick = function () {
+                downloadCSV(
+                    'thinkagain_' + finishedState.participantId + '.csv',
+                    finishedState.rows
+                );
+            };
+
+            return;
+        }
+
+        // Only show the final results after all uploads succeed.
+        showScreen(`
+            <div class="card narrow">
+                <h1>You've finished!</h1>
+                <h2>${overall === null ? 'No scored answers' : overall + '% correct'}</h2>
+                <p class="note">Your overall accuracy</p>
+
+                <h3>Your results</h3>
+                ${scoreLine('Part 2:', part2)}
+                ${scoreLine('Part 3:', part3)}
+                ${scoreLine('Part 4 (Learning):', learning)}
+                ${scoreLine('Part 4 (Generalising):', generalisation)}
+
+                <p class="note" style="margin-top: 20px;">
+                    Part 1 was not scored because there were no right or wrong answers.
+                </p>
+
+                <p class="note">
+                    Your answers have been saved successfully.
+                </p>
+
+                <div class="row">
+                    <button class="secondary" id="restart">
+                        Start a new session
+                    </button>
+                </div>
+            </div>
+        `);
+
+        document.getElementById('restart').onclick = function () {
+            localStorage.removeItem(FINISHED_KEY);
+            state = null;
+            showWelcome();
+        };
     }
 
-    showScreen(`
-        <div class="card narrow">
-            <h1>You've finished!</h1>
-            <h2>${overall === null ? 'No scored answers' : overall + '% correct'}</h2>
-            <p class="note">Your overall accuracy</p>
-
-            <h3>Your results</h3>
-            ${scoreLine('Part 2:', part2)}
-            ${scoreLine('Part 3:', part3)}
-            ${scoreLine('Part 4 (Learning):', learning)}
-            ${scoreLine('Part 4 (Generalising):', generalisation)}
-
-            <p class="note" style="margin-top: 20px;">
-                Part 1 was not scored because there were no right or wrong answers.
-            </p>
-
-            <p id="status" class="note">Saving your answers...</p>
-
-            <div class="row" id="download-area" hidden>
-                <button class="secondary" id="download">
-                    Download a backup
-                </button>
-            </div>
-            <div class="row">
-                <button class="secondary" id="restart">
-                    Start a new session
-                </button>
-            </div>
-        </div>
-    `);
-
-    const status = document.getElementById('status');
-    const downloadArea = document.getElementById('download-area');
-    document.getElementById('restart').onclick = function () {
-        localStorage.removeItem(FINISHED_KEY);
-        state = null;
-        showWelcome();
-    };
-
-    document.getElementById('download').onclick = function () {
-        downloadCSV(
-            'thinkagain_' + finishedState.participantId + '.csv',
-            finishedState.rows
-        );
-    };
-
-    const saved = await waitUntilSent();
-
-    if (saved) {
-        status.textContent = 'Your answers have been saved successfully.';
-    } else {
-        status.textContent =
-            'Some answers could not be saved. Please download a backup of your responses.';
-
-        downloadArea.hidden = false;
-    }
-}
 
 // page for downloading completed sessions on this browser
 function showAdmin() {
