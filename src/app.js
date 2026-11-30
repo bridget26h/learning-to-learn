@@ -103,7 +103,9 @@ function showMessage(title, bodyHtml, buttonText, whenClicked) {
 // welcome page and consent
 function showWelcome() {
     const saved = loadProgress();
-    const canResume = saved !== null && saved.rows.length > 0;
+    const canResume = saved !== null
+        && saved.rows.length > 0
+        && saved.rows.length < saved.trials.length;
 
     let resumeHtml = '';
 
