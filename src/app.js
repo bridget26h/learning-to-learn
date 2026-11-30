@@ -321,10 +321,11 @@ function runTrial(i, justResumed) {
             'A few more questions',
             `
                 <p>
-                    Now you will see some new objects.
+                    Now you'll see some new objects.
                     For each one, decide whether it follows
                     <b>the rule you just learnt</b>.
-                    You will not get feedback for these questions.
+                    You won't get feedback for these questions,
+                    so make your best guess!
                 </p>
             `,
             'Continue',

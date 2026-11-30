@@ -61,7 +61,7 @@ export const PHASE_INFO = {
     },
     transfer: {
         title: 'Part 4',
-        text: 'This is the last part! You\'ll learn some more hidden rules. After each set of questions, you\'ll also decide whether new objects follow the same rule. You won\'t get feedback for these questions, so just make your best guess!'
+        text: 'This is the last part! You\'ll learn some more hidden rules, with feedback after each choice. After each set of questions, you\'ll also decide whether new objects follow the same rule.'
     }
 };
 
