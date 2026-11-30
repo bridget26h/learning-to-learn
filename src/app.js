@@ -77,6 +77,7 @@ function showScreen(html) {
                     recordedTimeout = null;
                 }
 
+                state.paused = true;
                 saveProgress(state);
 
                 state = null;
@@ -226,6 +227,7 @@ function showWelcome() {
     if (resumeButton) {
         resumeButton.onclick = function () {
             state = saved;
+            state.paused = false;
             state.timesResumed++;
 
             saveProgress(state);
@@ -849,7 +851,11 @@ if (new URLSearchParams(window.location.search).has('admin')) {
     if (finished) {
         state = JSON.parse(finished);
         showFinished(true);
-    } else if (saved && saved.rows.length < saved.trials.length) {
+    } else if (
+        saved &&
+        saved.rows.length < saved.trials.length &&
+        !saved.paused
+    ) {
         restoreSession(saved);
     } else {
         showWelcome();
