@@ -110,3 +110,42 @@ for (const group of groups) {  for (let run = 0; run < 30; run++) {
 }
 
 console.log("All tests passed!");
+
+ // check that AND/OR rules are not repeated in reverse order
+function ruleKey(rule) {
+    if (rule.type === 'feature') {
+        return rule.dim + ':' + rule.value;
+    }
+
+    const parts = rule.parts.map(ruleKey).sort();
+    return rule.type + '(' + parts.join(',') + ')';
+}
+
+for (const group of ['AND', 'OR', 'MIX', 'CONTROL']) {
+    for (let run = 0; run < 100; run++) {
+        const experiment = buildExperiment(group);
+
+        const operatorRules = experiment.trials
+            .filter(trial => trial.phase === 'operator')
+            .filter(trial => trial.trial_kind === 'choice');
+
+        const uniqueRules = new Map();
+
+        for (const trial of operatorRules) {
+            const rule = trial.rule_json;
+
+            // use each rule number once
+            if (!uniqueRules.has(trial.rule_number)) {
+                uniqueRules.set(trial.rule_number, rule);
+            }
+        }
+
+        const keys = [...uniqueRules.values()].map(ruleKey);
+
+        if (new Set(keys).size !== keys.length) {
+            throw new Error('Duplicate operator rules in ' + group);
+        }
+    }
+}
+
+console.log('Duplicate rule check passed!');
