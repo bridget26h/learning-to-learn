@@ -4,7 +4,7 @@ import { drawObject } from './render.js';
 
 import {
     makeParticipantId, saveProgress, loadProgress, archiveFinished,
-    loadFinishedRows, makeRow, downloadCSV, sendRowToSheet,
+    loadFinishedRows, makeRow, downloadCSV, sendCompletedSession,
     sendWaitingRows, waitUntilSent, rowsWaitingToSend
 } from './data.js';
 
@@ -69,8 +69,10 @@ function showScreen(html) {
         if (container) {
             const button = document.createElement('button');
             button.className = 'secondary';
+            button.style.padding = '9px 11px';
+            button.style.fontSize = '13px';
+            button.style.width = 'auto';
             button.textContent = 'Save & exit';
-            button.style.marginTop = '20px';
 
             button.onclick = function () {
                 if (recordedTimeout !== null) {
@@ -79,13 +81,27 @@ function showScreen(html) {
                 }
 
                 saveProgress(state);
-                sendWaitingRows();
 
                 state = null;
                 showWelcome();
             };
 
-            container.appendChild(button);
+            const header = container.querySelector('header');
+
+            if (header) {
+                button.style.display = 'block';
+                button.style.marginLeft = 'auto';
+                button.style.marginBottom = '6px';
+                button.style.transform = 'translateY(-8px)';
+                header.prepend(button);
+            }
+            else {
+                container.style.position = 'relative';
+                button.style.position = 'absolute';
+                button.style.top = '16px';
+                button.style.right = '16px';
+                container.appendChild(button);
+            }
         }
     }
 }
@@ -604,7 +620,6 @@ function recordAnswer(trial, response, reactionTime) {
     state.nextTrial = trial.trialNumber + 1;
 
     saveProgress(state);
-    sendRowToSheet(row);
 }
 
 
@@ -719,6 +734,7 @@ async function showFinished(fromRefresh = false) {
     if (!fromRefresh) {
         localStorage.setItem(FINISHED_KEY, JSON.stringify(state));
         archiveFinished(state);
+        sendCompletedSession(state.rows);
     }
 
     showScreen(`

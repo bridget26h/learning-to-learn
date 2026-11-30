@@ -282,6 +282,17 @@ export function sendRowToSheet(row) {
 }
 
 
+// queue a completed session before uploading
+export function sendCompletedSession(rows) {
+    const outbox = loadOutbox();
+
+    outbox.push(...rows);
+    saveOutbox(outbox);
+
+    sendWaitingRows();
+}
+
+
 // check whether all answers have been uploaded
 export async function waitUntilSent() {
     await sendWaitingRows();
