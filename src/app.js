@@ -194,17 +194,15 @@ function runTrial(i, justResumed) {
         }
     }
 
-    // show instructions at the beginning of each part
-    if (previous === null || previous.phase !== trial.phase || justResumed) {
+    // only show instructions when a new part starts
+    if (previous === null || previous.phase !== trial.phase) {
         const info = PHASE_INFO[trial.phase];
-        const title = justResumed ? 'Welcome back! ' + info.title : info.title;
-
-        showMessage(title, `<p>${info.text}</p>`, 'Continue', showTheTrial);
+        showMessage(info.title, `<p>${info.text}</p>`, 'Continue', showTheTrial);
         return;
     }
 
     // let the participant know when a new rule starts
-    if (trial.kind === 'choice' && previous.ruleNumber !== trial.ruleNumber) {
+    if (!justResumed && trial.kind === 'choice' && previous.ruleNumber !== trial.ruleNumber) {
         showMessage(
             'New rule',
             '<p>A new hidden rule starts now. The previous rule no longer applies.</p>',
@@ -215,7 +213,7 @@ function runTrial(i, justResumed) {
     }
 
     // introduce the generalisation questions
-    if (trial.kind === 'yesno' && previous.kind !== 'yesno') {
+    if (!justResumed && trial.kind === 'yesno' && previous.kind !== 'yesno') {
         showMessage(
             'A few more questions',
             `
@@ -642,5 +640,16 @@ sendWaitingRows();
 if (new URLSearchParams(window.location.search).has('admin')) {
     showAdmin();
 } else {
-    showWelcome();
+    const saved = loadProgress();
+
+    if (saved && saved.rows.length < saved.trials.length) {
+        // continue same session after refreshing
+        state = saved;
+        state.timesResumed++;
+        saveProgress(state);
+        runTrial(state.nextTrial, true);
+    }
+    else {
+        showWelcome();
+    }
 }
