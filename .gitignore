@@ -1,0 +1,11 @@
+# player data
+data/raw/*
+!data/raw/.gitkeep
+
+# python
+__pycache__/
+*.pyc
+
+# local files
+.DS_Store
+.env
