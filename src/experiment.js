@@ -25,6 +25,24 @@ const TRANSFER_RULES = [
     { kind: 'or', features: 'new' }
 ];
 
+const TRANSFER_ORDERS = [
+    [0, 1, 3, 2],
+    [1, 2, 0, 3],
+    [2, 3, 1, 0],
+    [3, 0, 2, 1]
+];
+
+
+// use different orders so each transfer condition
+// appears equally often in each position across the four orders
+function getTransferOrder() {
+    const order = pickRandom(TRANSFER_ORDERS);
+
+    return order.map(function (index) {
+        return TRANSFER_RULES[index];
+    });
+}
+
 const NUMBER_OF_NESTED_RULES = 2;
 
 // instructions shown before each phase
@@ -172,7 +190,7 @@ export function buildExperiment(group) {
 
     // STAGE 4: transfer and generalisation
     // compare familiar dimensions with the previously left-out dimension
-    for (const plan of shuffle(TRANSFER_RULES)) {
+    for (const plan of getTransferOrder()) {
         ruleNumber++;
         let rule;
         if (plan.features === 'familiar') {
