@@ -1,11 +1,22 @@
 # player data
-data/raw/*
-!data/raw/.gitkeep
+data/
+results/
+
+# private research
+models/
+analysis/
 
 # python
 __pycache__/
 *.pyc
 
+# dependencies
+node_modules/
+
+# evironment variables
+.env
+.env.*
+!.env.example
+
 # local files
 .DS_Store
-.env
