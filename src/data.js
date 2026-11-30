@@ -1,10 +1,11 @@
-import { GOOGLE_SHEET_URL } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
 const PROGRESS_KEY = 'thinkagain-progress';
 const FINISHED_KEY = 'thinkagain-finished';
 const OUTBOX_KEY = 'thinkagain-outbox';
+const API_URL = SUPABASE_URL + '/rest/v1/responses';
 
-// columns saved for each response
+// columns saved for each answer
 export const COLUMNS = [
     'participant_id', 'group', 'left_out_dim', 'trial_number',
     'phase', 'rule_number', 'trial_in_rule', 'trial_kind',
@@ -15,7 +16,7 @@ export const COLUMNS = [
     'tab_hidden', 'resumed', 'timestamp'
 ];
 
-// generate a participant ID
+// create an ID for each participant
 export function makeParticipantId() {
     const fromLink = new URLSearchParams(window.location.search).get('PROLIFIC_PID');
 
@@ -23,18 +24,10 @@ export function makeParticipantId() {
         return fromLink;
     }
 
-    let id = 'P';
-    const letters = '0123456789abcdef';
-
-    for (let i = 0; i < 10; i++) {
-        id += letters[Math.floor(Math.random() * 16)];
-    }
-
-    return id;
+    return 'P' + crypto.randomUUID();
 }
 
-
-// save progress after each answer so participants can resume
+// save progress so participants can continue later
 export function saveProgress(state) {
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(state));
 }
@@ -42,7 +35,7 @@ export function saveProgress(state) {
 export function loadProgress() {
     const saved = localStorage.getItem(PROGRESS_KEY);
 
-    if (saved===null) {
+    if (!saved) {
         return null;
     }
     return JSON.parse(saved);
@@ -53,19 +46,19 @@ export function clearProgress() {
 }
 
 
-// keep completed responses on the same browser
+// keep completed responses as a local backup
 export function archiveFinished(state) {
     const finished = loadFinishedRows();
-    const all = finished.concat(state.rows);
+    const allRows = finished.concat(state.rows);
 
-    localStorage.setItem(FINISHED_KEY, JSON.stringify(all));
+    localStorage.setItem(FINISHED_KEY, JSON.stringify(allRows));
     clearProgress();
 }
 
 export function loadFinishedRows() {
     const saved = localStorage.getItem(FINISHED_KEY);
 
-    if (saved === null) {
+    if (!saved) {
         return [];
     }
 
@@ -73,10 +66,10 @@ export function loadFinishedRows() {
 }
 
 
-// record one row for each answer
+// record one answer with its rule and response time
 export function makeRow(state, trial, response, reactionTime, tabHidden) {
-    let correct = '';
-    let responseObject = '';
+    let correct = null;
+    let responseObject = null;
     let responseTag = '';
 
     if (trial.kind === 'yesno') {
@@ -107,12 +100,12 @@ export function makeRow(state, trial, response, reactionTime, tabHidden) {
         rule_kind: trial.ruleKind,
         rule_dims: trial.ruleDims.join('|'),
         feature_familiarity: trial.featureFamiliarity,
-        examples: trial.examples,
+        examples: trial.examples || [],
         options: trial.options,
         option_tags: trial.optionTags,
         correct_index: trial.correctIndex,
         correct_answer: trial.correctAnswer,
-        response: response,
+        response: String(response),
         response_object: responseObject,
         response_tag: responseTag,
         correct: correct,
@@ -125,7 +118,7 @@ export function makeRow(state, trial, response, reactionTime, tabHidden) {
 }
 
 
-// format a value for CSV
+// format values for a CSV file
 function csvCell(value) {
     if (value === null || value === undefined) {
         return '';
@@ -134,9 +127,9 @@ function csvCell(value) {
     if (typeof value === 'object') {
         value = JSON.stringify(value);
     }
+
     value = String(value);
 
-    // add quotes if the value contains commas, quotes or new lines
     if (value.includes(',') || value.includes('"') || value.includes('\n')) {
         value = '"' + value.replaceAll('"', '""') + '"';
     }
@@ -144,7 +137,8 @@ function csvCell(value) {
     return value;
 }
 
-// turn responses into CSV file
+
+// keep CSV export as a backup
 export function makeCSV(rows) {
     const lines = [COLUMNS.join(',')];
 
@@ -161,103 +155,147 @@ export function makeCSV(rows) {
     return lines.join('\n') + '\n';
 }
 
-// download responses
 export function downloadCSV(filename, rows) {
     const blob = new Blob([makeCSV(rows)], { type: 'text/csv' });
     const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
 
-    link.href = URL.createObjectURL(blob);
+    link.href = url;
     link.download = filename;
 
     document.body.appendChild(link);
     link.click();
     link.remove();
+
+    setTimeout(function () {
+        URL.revokeObjectURL(url);
+    }, 1000);
 }
 
-// keep track of responses waiting to be uploaded
+
+// save answers locally until Supabase accepts them
 function loadOutbox() {
     const saved = localStorage.getItem(OUTBOX_KEY);
 
-    if (saved === null) {
+    if (!saved) {
         return [];
     }
 
     return JSON.parse(saved);
 }
 
-function saveOutbox(outbox) {
-    localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox));
+function saveOutbox(rows) {
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify(rows));
 }
 
 export function rowsWaitingToSend() {
     return loadOutbox().length;
 }
 
-// add each response to upload queue
-export function sendRowToSheet(row) {
-    if (!GOOGLE_SHEET_URL) {
+
+// send one answer to the database
+async function uploadRow(row) {
+    const result = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+            'apikey': SUPABASE_KEY,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify(row)
+    });
+
+    if (result.ok) {
         return;
     }
 
-    const outbox = loadOutbox();
-    outbox.push(row);
+    const errorText = await result.text();
 
-    saveOutbox(outbox);
-    sendWaitingRows();
+    // the answer was already saved, so we do not need to send it again
+    if (result.status === 409) {
+        try {
+            const error = JSON.parse(errorText);
+
+            if (error.code === '23505') {
+                return;
+            }
+        } catch (error) {
+            // leave the row in the queue if the error is unclear
+        }
+    }
+
+    throw new Error('Supabase error ' + result.status + ': ' + errorText);
 }
 
+
 let isSending = false;
+let retryTimer = null;
 
 
-// try uploading any responses still waiting
+// send any answers that are still waiting
 export async function sendWaitingRows() {
-    if (!GOOGLE_SHEET_URL || isSending) {
+    if (isSending) {
         return;
     }
 
     isSending = true;
+    let failed = false;
 
     try {
-        while (loadOutbox().length > 0) {
+        while (rowsWaitingToSend() > 0) {
             const row = loadOutbox()[0];
 
-            // no-cors allows the request but does not confirm the sheet saved it
-            await fetch(GOOGLE_SHEET_URL, {
-                method: 'POST',
-                mode: 'no-cors',
-                headers: {
-                    'Content-Type': 'text/plain;charset=utf-8'
-                },
-                body: JSON.stringify(row)
-            });
+            await uploadRow(row);
 
+            // only remove the row after Supabase accepts it
             const outbox = loadOutbox();
             outbox.shift();
             saveOutbox(outbox);
         }
 
     } catch (error) {
-        console.log('Could not send responses, trying again shortly', error);
+        failed = true;
+        console.error('Could not save answer:', error);
 
-        setTimeout(sendWaitingRows, 4000);
+    } finally {
+        isSending = false;
     }
 
-    isSending = false;
+    // try again later if the connection failed
+    if (failed && retryTimer === null) {
+        retryTimer = setTimeout(function () {
+            retryTimer = null;
+            sendWaitingRows();
+        }, 5000);
+    }
 }
 
-// wait for the upload queue to finish
-// an empty queue does not guarantee the sheet received the rows
+
+// add an answer to the queue and try sending it
+export function sendRowToSheet(row) {
+    const outbox = loadOutbox();
+
+    outbox.push(row);
+    saveOutbox(outbox);
+
+    sendWaitingRows();
+}
+
+
+// check whether all answers have been uploaded
 export async function waitUntilSent() {
-    for (let i = 0; i < 60; i++) {
+    await sendWaitingRows();
+
+    for (let i = 0; i < 40; i++) {
         if (rowsWaitingToSend() === 0) {
             return true;
         }
 
-        sendWaitingRows();
-
         await new Promise(function (resolve) {
-            setTimeout(resolve, 330);
+            setTimeout(resolve, 500);
         });
+
+        await sendWaitingRows();
     }
 
     return rowsWaitingToSend() === 0;
