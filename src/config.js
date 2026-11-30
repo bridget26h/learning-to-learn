@@ -1,4 +1,4 @@
-export const STUDY_TITLE = 'ThinkAgain';
+export const STUDY_TITLE = 'Prior';
 
 // Supabase connection
 export const SUPABASE_URL = 'https://fkseesqbqjyfhlajpiqw.supabase.co';
