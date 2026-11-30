@@ -128,8 +128,7 @@ export function makeChoiceTrial(rule, trialInRule, correctPosition, usedNames) {
 }
 
 
-// calibration trials help measure what rules people initially prefer
-// two examples share two features but differ on the third
+// compare which of two features people prefer before training
 export function makeCalibrationTrial(dim1, dim2) {
     const dim3 = DIMENSIONS.filter(function (dim) {
         return dim !== dim1 && dim !== dim2;
@@ -137,86 +136,61 @@ export function makeCalibrationTrial(dim1, dim2) {
 
     const objects = getTrainingObjects();
 
-    function findObject(test) {
-        const matches = objects.filter(test);
-
-        if (matches.length === 0) {
-            return null;
-        }
-
-        return pickRandom(matches);
-    }
-
-    // try different feature combinations until all choices are possible
     for (let attempt = 0; attempt < 200; attempt++) {
         const value1 = pickRandom(VALUES[dim1]);
         const value2 = pickRandom(VALUES[dim2]);
-        const third = shuffle(VALUES[dim3]);
 
-        const example1 = findObject(function (object) {
-            return object[dim1] === value1
-                && object[dim2] === value2
-                && object[dim3] === third[0];
-        });
+        // find two examples that share both features
+        const examples = shuffle(objects.filter(function (object) {
+            return object[dim1] === value1 && object[dim2] === value2;
+        }));
 
-        const example2 = findObject(function (object) {
-            return object[dim1] === value1
-                && object[dim2] === value2
-                && object[dim3] === third[1];
-        });
-
-        const both = findObject(function (object) {
-            return object[dim1] === value1
-                && object[dim2] === value2
-                && object[dim3] === third[2];
-        });
-
-        const onlyFirst = findObject(function (object) {
-            return object[dim1] === value1
-                && object[dim2] !== value2
-                && object[dim3] !== third[0]
-                && object[dim3] !== third[1];
-        });
-
-        const onlySecond = findObject(function (object) {
-            return object[dim1] !== value1
-                && object[dim2] === value2
-                && object[dim3] !== third[0]
-                && object[dim3] !== third[1];
-        });
-
-        const neither = findObject(function (object) {
-            return object[dim1] !== value1
-                && object[dim2] !== value2
-                && object[dim3] === third[0];
-        });
-
-        if (example1 && example2 && both && onlyFirst && onlySecond && neither) {
-            const choices = shuffle([
-                { object: both, tag: 'both' },
-                { object: onlyFirst, tag: 'only_' + dim1 },
-                { object: onlySecond, tag: 'only_' + dim2 },
-                { object: neither, tag: 'neither' }
-            ]);
-
-            return {
-                kind: 'calibration',
-                examples: [example1, example2],
-                options: choices.map(function (choice) {
-                    return choice.object;
-                }),
-                optionTags: choices.map(function (choice) {
-                    return choice.tag;
-                }),
-                correctIndex: null,
-                feedback: false
-            };
+        if (examples.length < 2) {
+            continue;
         }
+
+        const example1 = examples[0];
+        const example2 = examples[1];
+
+        // some choices match only the first feature
+        const firstChoices = shuffle(objects.filter(function (object) {
+            return object[dim1] === value1
+                && object[dim2] !== value2;
+        }));
+
+        // others match only the second feature
+        const secondChoices = shuffle(objects.filter(function (object) {
+            return object[dim1] !== value1
+                && object[dim2] === value2;
+        }));
+
+        if (firstChoices.length < 2 || secondChoices.length < 2) {
+            continue;
+        }
+
+        const choices = shuffle([
+            { object: firstChoices[0], tag: 'only_' + dim1 },
+            { object: firstChoices[1], tag: 'only_' + dim1 },
+            { object: secondChoices[0], tag: 'only_' + dim2 },
+            { object: secondChoices[1], tag: 'only_' + dim2 }
+        ]);
+
+        return {
+            kind: 'calibration',
+            examples: [example1, example2],
+            options: choices.map(function (choice) {
+                return choice.object;
+            }),
+            optionTags: choices.map(function (choice) {
+                return choice.tag;
+            }),
+            correctIndex: null,
+            feedback: false
+        };
     }
 
     throw new Error('Could not make a calibration trial');
 }
-
 
 // test uf people can apply a rule to unseen objects
 // these trials have no feedback
