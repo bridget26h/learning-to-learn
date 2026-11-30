@@ -56,7 +56,16 @@ function showScreen(html) {
 
     // can leave without losing progress
     if (state && state.rows.length < state.trials.length) {
-        const container = app.querySelector('.trial');
+        let container = app.querySelector('.trial');
+        // also show Save & exit on later introduction screens
+        if (!container && state.currentView?.type === 'intro') {
+            const trial = state.trials[state.currentView.trialNumber];
+
+            if (trial && trial.phase !== 'calibration') {
+                container = app.querySelector('.card');
+            }
+        }
+
         if (container) {
             const button = document.createElement('button');
             button.className = 'secondary';
