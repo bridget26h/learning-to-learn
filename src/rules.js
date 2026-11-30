@@ -155,16 +155,30 @@ function makeRandomRule(kind, allowedDims, mustUseDim) {
 }
 
 
-// avoid repeating same rule in an experiment
-export function makeNewRule(kind, allowedDims, mustUseDim, usedRuleTexts) {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const rule = makeRandomRule(kind, allowedDims, mustUseDim);
-    const ruleText = describeRule(rule);
-
-    if (!usedRuleTexts.includes(ruleText)) {
-      usedRuleTexts.push(ruleText);
-      return rule;
+ // give equivalent rules the same identifier
+function ruleKey(rule) {
+    if (rule.type === 'feature') {
+        return rule.dim + ':' + rule.value;
     }
-  }
-  throw new Error('Could not make a new ' + kind + ' rule');
+
+    const parts = rule.parts.map(function (part) {
+        return ruleKey(part);
+    }).sort();
+
+    return rule.type + '(' + parts.join(',') + ')';
+}
+
+// avoid repeating logically equivalent rules
+export function makeNewRule(kind, allowedDims, mustUseDim, usedRuleTexts) {
+    for (let attempt = 0; attempt < 200; attempt++) {
+        const rule = makeRandomRule(kind, allowedDims, mustUseDim);
+        const key = ruleKey(rule);
+
+        if (!usedRuleTexts.includes(key)) {
+            usedRuleTexts.push(key);
+            return rule;
+        }
+    }
+
+    throw new Error('Could not make a new ' + kind + ' rule');
 }
