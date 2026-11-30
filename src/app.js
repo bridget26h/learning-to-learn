@@ -853,6 +853,7 @@ if (new URLSearchParams(window.location.search).has('admin')) {
         showFinished(true);
     } else if (
         saved &&
+        saved.rows.length > 0 &&
         saved.rows.length < saved.trials.length &&
         !saved.paused
     ) {
