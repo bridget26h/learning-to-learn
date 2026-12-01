@@ -266,7 +266,7 @@ function showHowToPlay() {
                 Try to be accurate, but don't overthink it.
             </p>
 
-            <p>There are four parts and ${state.trials.length} questions.</p>
+            <p>There are four parts in total.</p>
         `,
         'Begin',
         function () {
